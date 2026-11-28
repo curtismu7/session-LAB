@@ -9,7 +9,14 @@ import { edgesForEvent } from "./eventEdges.js";
 import { SPEEDS, initial, reduce, speedMs } from "./stepper.js";
 import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 
+// Real-or-mock modal (shared mode-modal): it replaces the simulation banner. The lab is always Mock (the server refuses Real), so the mode is fixed;
+// the old banner's hosted wording ("HOSTED SIMULATION ... this server", SESSIONLAB_HOSTED=1) is its own line and its own storage key.
+export const MODE_LINES = {
+  local: "Simulated: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this machine. Cookie and token names are labels, not product facts.",
+  hosted: "Hosted simulation: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this server. Cookie and token names are labels, not product facts.",
+};
 const APP_KEY = { portal: "portalApp", banking: "sensitiveApp", widget: "embeddedApp" };
 const THEME_KEY = "sess.theme";
 const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
@@ -20,6 +27,7 @@ function initialTheme() {
 
 export default function App() {
   const [info, setInfo] = useState({ hosted: false, source: "mock", realAvailable: false, realReason: undefined });
+  const [infoKnown, setInfoKnown] = useState(false); // the modal waits for /api/info so a hosted build never flashes the local line
   const [talkOpen, setTalkOpen] = useState(false);
   const talkSteps = (() => {
     const steps = []; let n = 0;
@@ -60,7 +68,7 @@ export default function App() {
   const [st, dispatch] = useReducer(reduce, total, initial);
   const lastRef = useRef(null);
 
-  useEffect(() => { getInfo().then((r) => r.body && setInfo(r.body)); getLab().then((r) => setLab(r.body)); }, []);
+  useEffect(() => { getInfo().then((r) => { if (r.body) setInfo(r.body); setInfoKnown(true); }, () => setInfoKnown(true)); getLab().then((r) => setLab(r.body)); }, []);
   useEffect(() => { getStory(vertical).then((r) => setStory(r.body)); }, [vertical]);
   useEffect(() => { dispatch({ type: "total", total }); }, [total]);
   useEffect(() => {
@@ -100,9 +108,6 @@ export default function App() {
 
   return (
     <>
-      <p className="banner" role="note" data-testid="banner" data-state="mock">
-        {info.hosted ? "HOSTED SIMULATION" : "SIMULATION"}: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this {info.hosted ? "server" : "machine"}. Cookie and token names are labels, not product facts.
-      </p>
       <header className="shell-bar">
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">SL</span>
@@ -165,6 +170,7 @@ export default function App() {
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
 
       </main>
+      <ModeModal mode="mock" lines={{ mock: info.hosted ? MODE_LINES.hosted : MODE_LINES.local }} suppress={!infoKnown} storageKey={info.hosted ? "sess-mode-hosted" : "sess-mode"} />
     </>
   );
 }

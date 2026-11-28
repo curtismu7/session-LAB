@@ -42,7 +42,7 @@ This app needs no settings. It reads an optional `.env` in the repo root (git-ig
 - `PORT`: listen port (default 6890, must be 6880-6899).
 - `MODE`: only `mock` (the default) is accepted.
 - `SESSIONLAB_BIND`: bind address (default `127.0.0.1`; non-loopback is refused unless it is a container).
-- `SESSIONLAB_HOSTED`: `1` changes the banner wording to HOSTED SIMULATION; behaviour is unchanged.
+- `SESSIONLAB_HOSTED`: `1` changes the wording of the MOCK modal the page opens on to "Hosted simulation" (and its own once-per-session flag); behaviour is unchanged.
 - `SESSIONLAB_PUBLIC_HOST`: one extra https host accepted for writes behind an ingress (hosted build only).
 - `WEB_DIST`: path of the built web files (default: `web/dist`).
 - `HOST_PORT`: Docker published port (default 6890).
@@ -67,7 +67,7 @@ The app refuses ports outside 6880-6899 and the reserved ones, so pick another f
 
 ## Mock and live modes
 
-Mock only. The header shows `Mode: mock identity provider` and the banner on every view, including presenter mode, says `SIMULATION: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this machine.` There is no Mock/Live toggle because there is no live mode to switch to; the owner ruling is that this app does not get one.
+Mock only. The header shows `Mode: mock identity provider` and the page opens on a MOCK modal (once per browser session; Got it or Esc closes it) that says `Simulated: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this machine.` There is no Mock/Live toggle because there is no live mode to switch to; the owner ruling is that this app does not get one.
 
 ## Health, doctor and reset
 

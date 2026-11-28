@@ -17,3 +17,6 @@ if (typeof globalThis.localStorage?.clear !== "function") {
     value: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), clear: () => store.clear() },
   });
 }
+
+// The Real-or-mock modal is dismissed once per browser session (sessionStorage): every test starts with it open again.
+afterEach(() => { try { sessionStorage.clear(); } catch { /* no storage */ } });
