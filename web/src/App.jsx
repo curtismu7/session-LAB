@@ -12,7 +12,8 @@ import VerifyMark from "./components/VerifyMark.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 
 // Real-or-mock modal (shared mode-modal): it replaces the simulation banner. The lab is always Mock (the server refuses Real), so the mode is fixed;
-// the old banner's hosted wording ("HOSTED SIMULATION ... this server", SESSIONLAB_HOSTED=1) is its own line and its own storage key.
+// the old banner's hosted wording ("HOSTED SIMULATION ... this server", SESSIONLAB_HOSTED=1) is its own line and its own storage key. The modal shows nothing
+// (mode null) until /api/info has answered, and stays off if it fails. After "Got it" a one-line claim-label above the page keeps the labels-not-facts claim.
 export const MODE_LINES = {
   local: "Simulated: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this machine. Cookie and token names are labels, not product facts.",
   hosted: "Hosted simulation: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this server. Cookie and token names are labels, not product facts.",
@@ -27,7 +28,7 @@ function initialTheme() {
 
 export default function App() {
   const [info, setInfo] = useState({ hosted: false, source: "mock", realAvailable: false, realReason: undefined });
-  const [infoKnown, setInfoKnown] = useState(false); // the modal waits for /api/info so a hosted build never flashes the local line
+  const [infoKnown, setInfoKnown] = useState(false); // the modal waits for a good /api/info answer (and stays off if it fails) so a hosted build never sees the local line
   const [talkOpen, setTalkOpen] = useState(false);
   const talkSteps = (() => {
     const steps = []; let n = 0;
@@ -68,7 +69,7 @@ export default function App() {
   const [st, dispatch] = useReducer(reduce, total, initial);
   const lastRef = useRef(null);
 
-  useEffect(() => { getInfo().then((r) => { if (r.body) setInfo(r.body); setInfoKnown(true); }, () => setInfoKnown(true)); getLab().then((r) => setLab(r.body)); }, []);
+  useEffect(() => { getInfo().then((r) => { if (r.status === 200 && r.body) { setInfo(r.body); setInfoKnown(true); } }, () => { /* /api/info failed: the modal stays off, so a hosted build is never shown the local line */ }); getLab().then((r) => setLab(r.body)); }, []);
   useEffect(() => { getStory(vertical).then((r) => setStory(r.body)); }, [vertical]);
   useEffect(() => { dispatch({ type: "total", total }); }, [total]);
   useEffect(() => {
@@ -134,6 +135,7 @@ export default function App() {
         </TopMenu>
       </header>
       <main className="page" id="main" tabIndex={-1}>
+        {infoKnown && <p className="muted small" role="note" data-testid="claim-label">{info.hosted ? "Hosted simulation" : "Simulation"}: cookie and token names are labels, not product facts.</p>}
         {msg && <p className={`msg msg--${msg.kind}`} role="status" data-testid="msg">{msg.text}</p>}
         <p className="lede">{story.diagram.lede}</p>
         <div className="bar" role="toolbar" aria-label="Walkthrough controls">
@@ -170,7 +172,7 @@ export default function App() {
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
 
       </main>
-      <ModeModal mode="mock" lines={{ mock: info.hosted ? MODE_LINES.hosted : MODE_LINES.local }} suppress={!infoKnown} storageKey={info.hosted ? "sess-mode-hosted" : "sess-mode"} />
+      <ModeModal mode={infoKnown ? "mock" : null} lines={{ mock: info.hosted ? MODE_LINES.hosted : MODE_LINES.local }} suppress={!infoKnown} storageKey={info.hosted ? "sess-mode-hosted" : "sess-mode"} />
     </>
   );
 }

@@ -86,6 +86,7 @@ describe("App", () => {
     const { unmount } = render(<App />); const user = userEvent.setup();
     await user.click(await screen.findByTestId("mode-modal-ok"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
+    expect(screen.getByTestId("claim-label")).toHaveTextContent("Simulation: cookie and token names are labels, not product facts."); // the claim stays on the page after Got it
     unmount(); render(<App />);
     await screen.findByTestId("node-idp");
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -106,6 +107,15 @@ describe("App", () => {
     expect(modal.textContent).toContain(MODE_LINES.hosted);
     expect(modal).toHaveTextContent(/Hosted simulation: .*nothing leaves this server/);
     expect(modal).not.toHaveTextContent(/this machine/);
+  });
+  it("when /api/info fails the modal and the claim label stay off (the lab cannot tell a hosted build from a local one)", async () => {
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, init) => (String(url).startsWith("/api/info") ? { status: 500, json: async () => { throw new Error("no body"); } } : base(url, init)));
+    render(<App />);
+    await screen.findByTestId("node-idp");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    expect(screen.queryByTestId("claim-label")).toBeNull();
   });
   it("sign in then open an app: the cookie shows, the app is signed in and the log records it", async () => {
     render(<App />); const user = userEvent.setup();
