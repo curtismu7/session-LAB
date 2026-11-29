@@ -13,7 +13,7 @@ import ModeModal from "./mode-modal/ModeModal.jsx";
 
 // Real-or-mock modal (shared mode-modal): it replaces the simulation banner. The lab is always Mock (the server refuses Real), so the mode is fixed;
 // the old banner's hosted wording ("HOSTED SIMULATION ... this server", SESSIONLAB_HOSTED=1) is its own line and its own storage key. The modal shows nothing
-// (mode null) until /api/info has answered, and stays off if it fails. The one-line claim-label above the page (always shown) keeps the labels-not-facts claim; it switches to the hosted wording once /api/info says so.
+// (mode null) until /api/info has answered, and stays off if it fails. The modal is the only place the simulation claim appears: no persistent line stays on the page after "Got it" (owner ruling 2026-11-29).
 export const MODE_LINES = {
   local: "Simulated: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this machine.",
   hosted: "Hosted simulation: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this server.",
@@ -135,7 +135,6 @@ export default function App() {
         </TopMenu>
       </header>
       <main className="page" id="main" tabIndex={-1}>
-        <p className="muted small" role="note" data-testid="claim-label">{infoKnown && info.hosted ? "Hosted simulation" : "Simulation"}: cookie and token names are labels, not product facts.</p>
         {msg && <p className={`msg msg--${msg.kind}`} role="status" data-testid="msg">{msg.text}</p>}
         <p className="lede">{story.diagram.lede}</p>
         <div className="bar" role="toolbar" aria-label="Walkthrough controls">

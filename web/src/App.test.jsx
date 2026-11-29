@@ -75,8 +75,7 @@ describe("App", () => {
     const modal = await screen.findByTestId("mode-modal");
     expect(modal).toHaveAttribute("data-mode", "mock");
     expect(modal).toHaveTextContent(/^MOCKSimulated: a mock PingOne and DaVinci session\. No tenant, no real credentials, nothing leaves this machine\./);
-    expect(modal).not.toHaveTextContent(/labels, not product facts/); // that claim lives on the page, not in the modal
-    expect(screen.getByTestId("claim-label")).toHaveTextContent("Simulation: cookie and token names are labels, not product facts.");
+    expect(screen.queryByTestId("claim-label")).toBeNull(); // modal only: no persistent claim line on the page
     expect(screen.queryByTestId("banner")).toBeNull(); expect(document.querySelector("main > .banner, .banner")).toBeNull();
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
     expect(screen.getByTestId("mode-badge")).toHaveAttribute("data-state", "mock");
@@ -88,7 +87,8 @@ describe("App", () => {
     const { unmount } = render(<App />); const user = userEvent.setup();
     await user.click(await screen.findByTestId("mode-modal-ok"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
-    expect(screen.getByTestId("claim-label")).toHaveTextContent("Simulation: cookie and token names are labels, not product facts."); // the claim stays on the page after Got it
+    expect(screen.queryByTestId("claim-label")).toBeNull(); // modal only: nothing persistent after Got it
+    expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
     unmount(); render(<App />);
     await screen.findByTestId("node-idp");
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -109,17 +109,16 @@ describe("App", () => {
     expect(modal.textContent).toContain(MODE_LINES.hosted);
     expect(modal).toHaveTextContent(/Hosted simulation: .*nothing leaves this server/);
     expect(modal).not.toHaveTextContent(/this machine/);
-    expect(screen.getByTestId("claim-label")).toHaveTextContent("Hosted simulation: cookie and token names are labels, not product facts.");
+    expect(screen.queryByTestId("claim-label")).toBeNull(); // the hosted wording lives in the modal line only
   });
-  it("when /api/info fails the modal stays off (the lab cannot tell a hosted build from a local one) but the neutral claim label still shows", async () => {
+  it("when /api/info fails the modal stays off (the lab cannot tell a hosted build from a local one) and nothing persistent claims anything on the page", async () => {
     const base = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url, init) => (String(url).startsWith("/api/info") ? { status: 500, json: async () => { throw new Error("no body"); } } : base(url, init)));
     render(<App />);
     await screen.findByTestId("node-idp");
     await new Promise((r) => setTimeout(r, 200));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
-    expect(screen.getByTestId("claim-label")).toHaveTextContent("Simulation: cookie and token names are labels, not product facts.");
-    expect(screen.getByTestId("claim-label")).not.toHaveTextContent(/Hosted/);
+    expect(screen.queryByTestId("claim-label")).toBeNull();
   });
   it("sign in then open an app: the cookie shows, the app is signed in and the log records it", async () => {
     render(<App />); const user = userEvent.setup();
