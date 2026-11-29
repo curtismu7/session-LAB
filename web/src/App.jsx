@@ -13,10 +13,10 @@ import ModeModal from "./mode-modal/ModeModal.jsx";
 
 // Real-or-mock modal (shared mode-modal): it replaces the simulation banner. The lab is always Mock (the server refuses Real), so the mode is fixed;
 // the old banner's hosted wording ("HOSTED SIMULATION ... this server", SESSIONLAB_HOSTED=1) is its own line and its own storage key. The modal shows nothing
-// (mode null) until /api/info has answered, and stays off if it fails. After "Got it" a one-line claim-label above the page keeps the labels-not-facts claim.
+// (mode null) until /api/info has answered, and stays off if it fails. The one-line claim-label above the page (always shown) keeps the labels-not-facts claim; it switches to the hosted wording once /api/info says so.
 export const MODE_LINES = {
-  local: "Simulated: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this machine. Cookie and token names are labels, not product facts.",
-  hosted: "Hosted simulation: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this server. Cookie and token names are labels, not product facts.",
+  local: "Simulated: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this machine.",
+  hosted: "Hosted simulation: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this server.",
 };
 const APP_KEY = { portal: "portalApp", banking: "sensitiveApp", widget: "embeddedApp" };
 const THEME_KEY = "sess.theme";
@@ -135,7 +135,7 @@ export default function App() {
         </TopMenu>
       </header>
       <main className="page" id="main" tabIndex={-1}>
-        {infoKnown && <p className="muted small" role="note" data-testid="claim-label">{info.hosted ? "Hosted simulation" : "Simulation"}: cookie and token names are labels, not product facts.</p>}
+        <p className="muted small" role="note" data-testid="claim-label">{infoKnown && info.hosted ? "Hosted simulation" : "Simulation"}: cookie and token names are labels, not product facts.</p>
         {msg && <p className={`msg msg--${msg.kind}`} role="status" data-testid="msg">{msg.text}</p>}
         <p className="lede">{story.diagram.lede}</p>
         <div className="bar" role="toolbar" aria-label="Walkthrough controls">
@@ -172,6 +172,7 @@ export default function App() {
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
 
       </main>
+      {/* mode is fixed "mock": the server refuses Real (409) so info.source is never "real" today; the badge and TopMenu read info.source */}
       <ModeModal mode={infoKnown ? "mock" : null} lines={{ mock: info.hosted ? MODE_LINES.hosted : MODE_LINES.local }} suppress={!infoKnown} storageKey={info.hosted ? "sess-mode-hosted" : "sess-mode"} />
     </>
   );

@@ -127,6 +127,7 @@ await page.getByTestId('cookie-none').waitFor();
 ok(true, 'Reset clears the session world');
 await page.getByTestId('presenter').click();
 ok((await page.getByTestId('banner').count()) === 0 && (await page.getByTestId('mode-modal').count()) === 0, 'no banner and no modal in presenter mode');
+ok(await page.getByTestId('claim-label').isVisible() && /^Simulation: cookie and token names are labels, not product facts\./.test(await text('claim-label')), 'the labels-not-facts claim stays visible in presenter mode');
 await page.getByTestId('presenter').click();
 await page.getByLabel('Vertical').selectOption('health');
 await page.getByRole('heading', { name: 'Claims payments app' }).waitFor();
@@ -183,5 +184,12 @@ ok((await p3.getByTestId('mode-modal').count()) === 0, 'Got it closes the modal'
 await p3.reload(); await p3.getByTestId('cookie-none').waitFor();
 ok((await p3.getByTestId('mode-modal').count()) === 0, 'a reload in the same session does not show it again');
 await ctx3.close();
+// A hosted build (SESSIONLAB_HOSTED=1) answers /api/info with hosted: true: the modal and the page claim switch to the hosted wording.
+const ctx4 = await browser.newContext(); const p4 = await ctx4.newPage();
+await p4.route('**/api/info', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), hosted: true } }); });
+await p4.goto(B); await p4.getByTestId('mode-modal').waitFor();
+ok(/Hosted simulation: .*nothing leaves this server/.test(await p4.getByTestId('mode-modal').innerText()), 'a hosted build opens with the Hosted simulation line');
+ok(/^Hosted simulation: cookie and token names are labels, not product facts\./.test(await p4.getByTestId('claim-label').innerText()), 'the page claim carries the "Hosted simulation:" prefix');
+await ctx4.close();
 ok(errors.length === 0, `no console/page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 await browser.close();

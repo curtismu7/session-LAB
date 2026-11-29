@@ -74,7 +74,9 @@ describe("App", () => {
     render(<App />);
     const modal = await screen.findByTestId("mode-modal");
     expect(modal).toHaveAttribute("data-mode", "mock");
-    expect(modal).toHaveTextContent(/^MOCKSimulated: a mock PingOne and DaVinci session\. No tenant, no real credentials, nothing leaves this machine\. Cookie and token names are labels, not product facts\./);
+    expect(modal).toHaveTextContent(/^MOCKSimulated: a mock PingOne and DaVinci session\. No tenant, no real credentials, nothing leaves this machine\./);
+    expect(modal).not.toHaveTextContent(/labels, not product facts/); // that claim lives on the page, not in the modal
+    expect(screen.getByTestId("claim-label")).toHaveTextContent("Simulation: cookie and token names are labels, not product facts.");
     expect(screen.queryByTestId("banner")).toBeNull(); expect(document.querySelector("main > .banner, .banner")).toBeNull();
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
     expect(screen.getByTestId("mode-badge")).toHaveAttribute("data-state", "mock");
@@ -107,15 +109,17 @@ describe("App", () => {
     expect(modal.textContent).toContain(MODE_LINES.hosted);
     expect(modal).toHaveTextContent(/Hosted simulation: .*nothing leaves this server/);
     expect(modal).not.toHaveTextContent(/this machine/);
+    expect(screen.getByTestId("claim-label")).toHaveTextContent("Hosted simulation: cookie and token names are labels, not product facts.");
   });
-  it("when /api/info fails the modal and the claim label stay off (the lab cannot tell a hosted build from a local one)", async () => {
+  it("when /api/info fails the modal stays off (the lab cannot tell a hosted build from a local one) but the neutral claim label still shows", async () => {
     const base = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url, init) => (String(url).startsWith("/api/info") ? { status: 500, json: async () => { throw new Error("no body"); } } : base(url, init)));
     render(<App />);
     await screen.findByTestId("node-idp");
     await new Promise((r) => setTimeout(r, 200));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
-    expect(screen.queryByTestId("claim-label")).toBeNull();
+    expect(screen.getByTestId("claim-label")).toHaveTextContent("Simulation: cookie and token names are labels, not product facts.");
+    expect(screen.getByTestId("claim-label")).not.toHaveTextContent(/Hosted/);
   });
   it("sign in then open an app: the cookie shows, the app is signed in and the log records it", async () => {
     render(<App />); const user = userEvent.setup();
