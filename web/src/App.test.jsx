@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import App from "./App.jsx";
+import App, { MODE_LINES } from "./App.jsx";
 import { setJsonView } from "./components/JsonPane.jsx";
 import { toFlow } from "./Canvas.jsx";
 import { edgesForEvent } from "./eventEdges.js";
@@ -70,15 +70,55 @@ describe("pure parts", () => {
 });
 
 describe("App", () => {
-  it("shows the simulation banner, the diagram boxes and no cookie before sign-in", async () => {
+  it("opens on the MOCK modal (no banner), and shows the diagram boxes and no cookie before sign-in", async () => {
     render(<App />);
-    expect(await screen.findByTestId("banner")).toHaveTextContent(/SIMULATION/);
-    expect(screen.getByTestId("banner")).toHaveAttribute("data-state", "mock");
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal).toHaveAttribute("data-mode", "mock");
+    expect(modal).toHaveTextContent(/^MOCKSimulated: a mock PingOne and DaVinci session\. No tenant, no real credentials, nothing leaves this machine\./);
+    expect(screen.queryByTestId("claim-label")).toBeNull(); // modal only: no persistent claim line on the page
+    expect(screen.queryByTestId("banner")).toBeNull(); expect(document.querySelector("main > .banner, .banner")).toBeNull();
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
     expect(screen.getByTestId("mode-badge")).toHaveAttribute("data-state", "mock");
     expect(screen.getByTestId("node-idp")).toBeInTheDocument();
     expect(screen.getByTestId("cookie-none")).toBeInTheDocument();
     expect(screen.getByTestId("docookie")).toHaveTextContent('document.cookie = ""');
+  });
+  it("Got it closes the modal and it does not come back after a reload in the same session", async () => {
+    const { unmount } = render(<App />); const user = userEvent.setup();
+    await user.click(await screen.findByTestId("mode-modal-ok"));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    expect(screen.queryByTestId("claim-label")).toBeNull(); // modal only: nothing persistent after Got it
+    expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
+    unmount(); render(<App />);
+    await screen.findByTestId("node-idp");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+  it("a hosted build gets its own line (HOSTED, this server) and stays off until /api/info has answered, so the local line never flashes", async () => {
+    const base = globalThis.fetch;
+    let release; const gate = new Promise((r) => { release = r; });
+    globalThis.fetch = vi.fn(async (url, init) => {
+      if (String(url).startsWith("/api/info")) { await gate; return { status: 200, json: async () => ({ mode: "mock", simulated: true, hosted: true, source: "mock", realAvailable: false }) }; }
+      return base(url, init);
+    });
+    render(<App />);
+    await screen.findByTestId("node-idp"); // the lab and the story are loaded; /api/info is still held
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    release();
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal).toHaveAttribute("data-mode", "mock");
+    expect(modal.textContent).toContain(MODE_LINES.hosted);
+    expect(modal).toHaveTextContent(/Hosted simulation: .*nothing leaves this server/);
+    expect(modal).not.toHaveTextContent(/this machine/);
+    expect(screen.queryByTestId("claim-label")).toBeNull(); // the hosted wording lives in the modal line only
+  });
+  it("when /api/info fails the modal stays off (the lab cannot tell a hosted build from a local one) and nothing persistent claims anything on the page", async () => {
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, init) => (String(url).startsWith("/api/info") ? { status: 500, json: async () => { throw new Error("no body"); } } : base(url, init)));
+    render(<App />);
+    await screen.findByTestId("node-idp");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    expect(screen.queryByTestId("claim-label")).toBeNull();
   });
   it("sign in then open an app: the cookie shows, the app is signed in and the log records it", async () => {
     render(<App />); const user = userEvent.setup();
@@ -114,13 +154,13 @@ describe("App", () => {
     await waitFor(() => expect(calls.some(([u, m]) => u === "/api/mode" && m === "POST")).toBe(true));
     expect(calls.filter(([u]) => u === "/api/lab").length).toBeGreaterThan(1);
   });
-  it("Simulate shows a step and the presenter toggle keeps the banner", async () => {
+  it("Simulate shows a step and the presenter toggle brings no banner back", async () => {
     render(<App />); const user = userEvent.setup();
     await user.click(await screen.findByText("Simulate"));
     expect(screen.getByTestId("step")).toHaveTextContent("Sign in once");
     await user.click(screen.getByText("Presenter mode"));
     expect(document.documentElement.dataset.present).toBe("1");
-    expect(screen.getByTestId("banner")).toBeVisible();
+    expect(screen.queryByTestId("banner")).toBeNull();
     expect(screen.getByTestId("mode-badge")).toBeVisible();
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(screen.getByTestId("step")).toHaveTextContent("A second app");

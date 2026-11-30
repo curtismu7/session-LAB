@@ -6,5 +6,5 @@ export function modeFrom(env = { MODE: process.env.MODE }) {
   return m;
 }
 
-// SESSIONLAB_HOSTED=1 marks the SE build: the banner says HOSTED SIMULATION. It changes wording only, never behaviour.
+// SESSIONLAB_HOSTED=1 marks the SE build: the page says Hosted simulation. It changes wording only, never behaviour.
 export const hostedFrom = (env = process.env) => env.SESSIONLAB_HOSTED === '1';

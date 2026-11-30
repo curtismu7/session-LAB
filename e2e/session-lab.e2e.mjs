@@ -5,14 +5,17 @@ const require = createRequire(`${process.env.PLAYWRIGHT_DIR || process.cwd()}/pa
 const { chromium } = require('playwright');
 const B = process.env.E2E_URL || 'http://127.0.0.1:6890/';
 const browser = await chromium.launch();
+// The Real-or-mock modal opens on a fresh session and covers the page: mark it seen in every context this script opens, except where the modal itself is tested.
+const dismissModal = () => { try { sessionStorage.setItem('sess-mode-seen-mock', '1'); } catch { /* no storage */ } };
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+await ctx.addInitScript(dismissModal);
 const page = await ctx.newPage();
 const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) process.exitCode = 1; };
 const text = (id) => page.getByTestId(id).innerText();
 
-await page.goto(B); await page.getByTestId('banner').waitFor();
-ok(/SIMULATION/.test(await text('banner')), 'banner says simulation');
+await page.goto(B); await page.getByTestId('cookie-none').waitFor();
+ok((await page.getByTestId('banner').count()) === 0 && (await page.getByTestId('mode-modal').count()) === 0, 'no banner, and no modal when it was already dismissed');
 ok((await page.locator('.react-flow__node').count()) === 8, '8 diagram boxes');
 
 // 1. sign in -> real cookie
@@ -123,7 +126,8 @@ await page.getByRole('button', { name: 'Reset', exact: true }).click();
 await page.getByTestId('cookie-none').waitFor();
 ok(true, 'Reset clears the session world');
 await page.getByTestId('presenter').click();
-ok(await page.getByTestId('banner').isVisible(), 'banner visible in presenter mode');
+ok((await page.getByTestId('banner').count()) === 0 && (await page.getByTestId('mode-modal').count()) === 0, 'no banner and no modal in presenter mode');
+ok((await page.getByTestId('claim-label').count()) === 0 && await page.getByTestId('mode-badge').isVisible(), 'modal only: no persistent claim line in presenter mode, the header mode badge stays');
 await page.getByTestId('presenter').click();
 await page.getByLabel('Vertical').selectOption('health');
 await page.getByRole('heading', { name: 'Claims payments app' }).waitFor();
@@ -144,7 +148,7 @@ const tab2 = await ctx.newPage(); await tab2.goto(B); await tab2.getByTestId('co
 ok(true, 'S7: a second tab sees the same session (one workspace per browser)');
 await tab2.close();
 // S10: the widget flow sets no browser cookie
-const ctx2 = await browser.newContext(); const p2 = await ctx2.newPage(); await p2.goto(B);
+const ctx2 = await browser.newContext(); await ctx2.addInitScript(dismissModal); const p2 = await ctx2.newPage(); await p2.goto(B);
 await p2.getByTestId('app-widget').getByText('Sign in through the flow').click(); await p2.getByTestId('sessiontoken').waitFor();
 ok((await ctx2.cookies(B)).length === 0, 'S10: widget flow sign-in sets no cookie, only a sessionToken');
 // rule 13: a separate browser is a separate workspace
@@ -170,5 +174,23 @@ await page.screenshot({ path: process.env.E2E_SHOTS ? `${process.env.E2E_SHOTS}/
 await page.setViewportSize({ width: 1400, height: 1000 });
 await page.screenshot({ path: process.env.E2E_SHOTS ? `${process.env.E2E_SHOTS}/desktop.png` : 'desktop.png' });
 await page.emulateMedia({ colorScheme: 'dark' }); await page.screenshot({ path: process.env.E2E_SHOTS ? `${process.env.E2E_SHOTS}/dark.png` : 'dark.png' });
+// The Real-or-mock modal: a fresh session opens on MOCK, Got it closes it, a reload in the same session does not show it again.
+const ctx3 = await browser.newContext(); const p3 = await ctx3.newPage(); await p3.goto(B);
+await p3.getByTestId('mode-modal').waitFor();
+ok((await p3.getByTestId('mode-modal').getAttribute('data-mode')) === 'mock' && /^MOCK/.test(await p3.getByTestId('mode-modal').innerText()), 'a fresh session opens on the MOCK modal');
+ok((await p3.getByTestId('banner').count()) === 0, 'no simulation banner');
+await p3.getByTestId('mode-modal-ok').click();
+ok((await p3.getByTestId('mode-modal').count()) === 0, 'Got it closes the modal');
+await p3.reload(); await p3.getByTestId('cookie-none').waitFor();
+ok((await p3.getByTestId('mode-modal').count()) === 0, 'a reload in the same session does not show it again');
+await ctx3.close();
+// A hosted build (SESSIONLAB_HOSTED=1) answers /api/info with hosted: true: the modal switches to the hosted wording.
+const ctx4 = await browser.newContext(); const p4 = await ctx4.newPage();
+await p4.route('**/api/info', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), hosted: true } }); });
+await p4.goto(B); await p4.getByTestId('mode-modal').waitFor();
+ok(/Hosted simulation: .*nothing leaves this server/.test(await p4.getByTestId('mode-modal').innerText()), 'a hosted build opens with the Hosted simulation line');
+await p4.getByTestId('mode-modal-ok').click();
+ok((await p4.getByTestId('claim-label').count()) === 0, 'after Got it a hosted build shows no persistent claim line');
+await ctx4.close();
 ok(errors.length === 0, `no console/page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 await browser.close();

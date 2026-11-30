@@ -1,5 +1,5 @@
 # MOCK-ONLY hosted build of session-lab for the SE cluster (rule 18). Same image as the standalone, MODE=mock,
-# SESSIONLAB_HOSTED=1 (the banner then says HOSTED SIMULATION; the cookie is also marked Secure). No secrets, no tenant ids, no data volumes.
+# SESSIONLAB_HOSTED=1 (the modal then says Hosted simulation; the cookie is also marked Secure). No secrets, no tenant ids, no data volumes.
 # __IMAGE__ and __SE_HOST__ are filled in by k8s/deploy.sh; there is no namespace here (deploy.sh takes NAMESPACE).
 apiVersion: apps/v1
 kind: Deployment

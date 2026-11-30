@@ -9,7 +9,15 @@ import { edgesForEvent } from "./eventEdges.js";
 import { SPEEDS, initial, reduce, speedMs } from "./stepper.js";
 import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 
+// Real-or-mock modal (shared mode-modal): it replaces the simulation banner. The lab is always Mock (the server refuses Real), so the mode is fixed;
+// the old banner's hosted wording ("HOSTED SIMULATION ... this server", SESSIONLAB_HOSTED=1) is its own line and its own storage key. The modal shows nothing
+// (mode null) until /api/info has answered, and stays off if it fails. The modal is the only place the simulation claim appears: no persistent line stays on the page after "Got it" (owner ruling 2026-11-29).
+export const MODE_LINES = {
+  local: "Simulated: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this machine.",
+  hosted: "Hosted simulation: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this server.",
+};
 const APP_KEY = { portal: "portalApp", banking: "sensitiveApp", widget: "embeddedApp" };
 const THEME_KEY = "sess.theme";
 const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
@@ -20,6 +28,7 @@ function initialTheme() {
 
 export default function App() {
   const [info, setInfo] = useState({ hosted: false, source: "mock", realAvailable: false, realReason: undefined });
+  const [infoKnown, setInfoKnown] = useState(false); // the modal waits for a good /api/info answer (and stays off if it fails) so a hosted build never sees the local line
   const [talkOpen, setTalkOpen] = useState(false);
   const talkSteps = (() => {
     const steps = []; let n = 0;
@@ -60,7 +69,7 @@ export default function App() {
   const [st, dispatch] = useReducer(reduce, total, initial);
   const lastRef = useRef(null);
 
-  useEffect(() => { getInfo().then((r) => r.body && setInfo(r.body)); getLab().then((r) => setLab(r.body)); }, []);
+  useEffect(() => { getInfo().then((r) => { if (r.status === 200 && r.body) { setInfo(r.body); setInfoKnown(true); } }, () => { /* /api/info failed: the modal stays off, so a hosted build is never shown the local line */ }); getLab().then((r) => setLab(r.body)); }, []);
   useEffect(() => { getStory(vertical).then((r) => setStory(r.body)); }, [vertical]);
   useEffect(() => { dispatch({ type: "total", total }); }, [total]);
   useEffect(() => {
@@ -100,9 +109,6 @@ export default function App() {
 
   return (
     <>
-      <p className="banner" role="note" data-testid="banner" data-state="mock">
-        {info.hosted ? "HOSTED SIMULATION" : "SIMULATION"}: a mock PingOne and DaVinci session. No tenant, no real credentials, nothing leaves this {info.hosted ? "server" : "machine"}. Cookie and token names are labels, not product facts.
-      </p>
       <header className="shell-bar">
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">SL</span>
@@ -165,6 +171,8 @@ export default function App() {
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
 
       </main>
+      {/* mode is fixed "mock": the server refuses Real (409) so info.source is never "real" today; the badge and TopMenu read info.source */}
+      <ModeModal mode={infoKnown ? "mock" : null} lines={{ mock: info.hosted ? MODE_LINES.hosted : MODE_LINES.local }} suppress={!infoKnown} storageKey={info.hosted ? "sess-mode-hosted" : "sess-mode"} />
     </>
   );
 }
