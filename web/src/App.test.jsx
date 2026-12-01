@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App, { MODE_LINES } from "./App.jsx";
 import { setJsonView } from "./components/JsonPane.jsx";
@@ -142,23 +142,38 @@ describe("App", () => {
     expect(calls.some(([u, m]) => u === "/api/lab/reset" && m === "POST")).toBe(true);
     expect(screen.getByTestId("msg")).toHaveTextContent(/box positions/);
   });
-  it("the Mock/Real toggle is in the header: Real is disabled with the server's reason, and a mock switch reloads the lab", async () => {
+  it("the Mock/Real toggle is in the header: Real's disabled reason shows, and a mock switch reloads the lab", async () => {
     render(<App />); const user = userEvent.setup();
-    await screen.findByTestId("mode-select");
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
-    const realOption = screen.getByTestId("mode-select").querySelector('option[value="real"]');
-    expect(realOption).toBeDisabled();
-    expect(realOption.getAttribute("title")).toContain("Real is not available");
-    // The mock direction: the page POSTs the source and reloads the lab data.
-    await user.selectOptions(screen.getByTestId("mode-select"), "mock");
+    await screen.findByTestId("mode-mock");
+    // The locked state (this lab is mock-only): Real is aria-disabled with the server's reason, and clicking it fires nothing.
+    const realButton = screen.getByTestId("mode-real");
+    expect(realButton).toHaveAttribute("aria-disabled", "true");
+    expect(realButton.getAttribute("title")).toContain("Real is not available");
+    const postsBefore = calls.filter(([u, m]) => u === "/api/mode" && m === "POST").length;
+    await user.click(realButton);
+    expect(calls.filter(([u, m]) => u === "/api/mode" && m === "POST").length).toBe(postsBefore);
+    // A real switch: the server reports real (a fresh /api/info), then the viewer switches to Mock and the lab data reloads.
+    globalThis.fetch = vi.fn(async (url, init = {}) => {
+      const u = String(url); calls.push([u, init.method || "GET"]);
+      const ok = (body, status = 200) => ({ status, json: async () => body });
+      if (u.startsWith("/api/info")) return ok({ mode: "mock", simulated: true, hosted: false, source: "real", realAvailable: true });
+      if (u === "/api/mode" && init.method === "POST") return ok({ source: "mock", realAvailable: false });
+      if (u.startsWith("/api/story")) return ok(buildStory(new URL(u, "http://x").searchParams.get("vertical")));
+      if (u === "/api/lab") return ok(lab.snapshot());
+      return ok({ ok: true });
+    });
+    cleanup();
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true"));
+    await user.click(screen.getByTestId("mode-mock"));
     await waitFor(() => expect(calls.some(([u, m]) => u === "/api/mode" && m === "POST")).toBe(true));
-    expect(calls.filter(([u]) => u === "/api/lab").length).toBeGreaterThan(1);
+    await waitFor(() => expect(calls.filter(([u]) => u === "/api/lab").length).toBeGreaterThan(1));
   });
   it("Simulate shows a step and the presenter toggle brings no banner back", async () => {
     render(<App />); const user = userEvent.setup();
     await user.click(await screen.findByText("Simulate"));
     expect(screen.getByTestId("step")).toHaveTextContent("Sign in once");
-    await user.click(screen.getByText("Presenter mode"));
+    await user.click(screen.getByTestId("presenter"));
     expect(document.documentElement.dataset.present).toBe("1");
     expect(screen.queryByTestId("banner")).toBeNull();
     expect(screen.getByTestId("mode-badge")).toBeVisible();
